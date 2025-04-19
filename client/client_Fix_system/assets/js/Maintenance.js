@@ -217,7 +217,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         const exportType = btn.getAttribute("data-export");
-        if (exportType === "excel") {
+        if (exportType === "csv") {
           window.exportTableToExcel(
             "maintenanceRequestsTable",
             "maintenance_requests"
@@ -273,6 +273,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       option.addEventListener("click", () => {
         customerSearchInput.value = customer.name;
         customerIdInput.value = customer._id;
+        customerSearchInput.classList.remove("is-invalid");
+        customerSearchInput.classList.add("is-valid");
         customerDropdown.style.display = "none";
       });
       customerDropdown.appendChild(option);
@@ -548,16 +550,94 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Initial render of table
   renderTable(requests);
 
+  document
+    .getElementById("customerSearchInput")
+    .addEventListener("input", () => {
+      document.getElementById("customerId").value = "";
+      document
+        .getElementById("customerSearchInput")
+        .classList.remove("is-valid", "is-invalid");
+    });
+
   // --- Add Maintenance Request Form Submission ---
   document
     .getElementById("addRequestForm")
     .addEventListener("submit", async (e) => {
       e.preventDefault();
+
+      let isValid = true;
+
+      // Elements
       const form = e.target;
-      if (!form.checkValidity()) {
-        form.classList.add("was-validated");
-        return;
+      const customerInput = document.getElementById("customerSearchInput");
+      const customerIdHidden = document.getElementById("customerId");
+
+      const technicianInput = document.getElementById("technicianSearchInput");
+      const technicianContainer = document.getElementById(
+        "selectedTechnicians"
+      );
+
+      const inventoryInput = document.getElementById("inventorySearchInput");
+      const inventoryContainer = document.getElementById(
+        "selectedInventoryItems"
+      );
+
+      const deviceTypeInput = document.getElementById("deviceType");
+      const priorityInput = document.getElementById("priority");
+
+      // --- Customer ---
+      if (!customerIdHidden.value.trim()) {
+        customerInput.classList.add("is-invalid");
+        customerInput.classList.remove("is-valid");
+        isValid = false;
+      } else {
+        customerInput.classList.remove("is-invalid");
+        customerInput.classList.add("is-valid");
       }
+
+      // --- Technicians ---
+      if (!selectedTechnicians.length) {
+        technicianInput.classList.add("is-invalid");
+        technicianInput.classList.remove("is-valid");
+        isValid = false;
+      } else {
+        technicianInput.classList.remove("is-invalid");
+        technicianInput.classList.add("is-valid");
+      }
+
+      // --- Inventory ---
+      if (!selectedInventory.length) {
+        inventoryInput.classList.add("is-invalid");
+        inventoryInput.classList.remove("is-valid");
+        isValid = false;
+      } else {
+        inventoryInput.classList.remove("is-invalid");
+        inventoryInput.classList.add("is-valid");
+      }
+
+      // --- Device Type ---
+      if (!deviceTypeInput.value.trim()) {
+        deviceTypeInput.classList.add("is-invalid");
+        deviceTypeInput.classList.remove("is-valid");
+        isValid = false;
+      } else {
+        deviceTypeInput.classList.remove("is-invalid");
+        deviceTypeInput.classList.add("is-valid");
+      }
+
+      // --- Priority ---
+      if (!priorityInput.value) {
+        priorityInput.classList.add("is-invalid");
+        priorityInput.classList.remove("is-valid");
+        isValid = false;
+      } else {
+        priorityInput.classList.remove("is-invalid");
+        priorityInput.classList.add("is-valid");
+      }
+
+      // Final validation check
+      if (!isValid) return;
+
       try {
         console.log(selectedTechnicians);
         console.log(selectedInventory);
@@ -609,23 +689,28 @@ document.addEventListener("DOMContentLoaded", async () => {
         console.log("Maintenance request added:", data);
         requests.push(data);
         renderTable(requests);
-        // Reset the form and hide the modal
+        // ✅ Reset
         bootstrap.Modal.getInstance(
           document.getElementById("addMaintenanceRequestModal")
         ).hide();
         form.reset();
-        form.classList.remove("was-validated");
-        // Clear selected technicians and inventory
-        if (typeof selectedTechnicians !== "undefined") {
-          selectedTechnicians = [];
-          document.getElementById("selectedTechnicians").innerHTML = "";
-        }
-        if (typeof selectedInventory !== "undefined") {
-          selectedInventory = [];
-          document.getElementById("selectedInventoryItems").innerHTML = "";
-        }
+        [
+          customerInput,
+          technicianInput,
+          inventoryInput,
+          deviceTypeInput,
+          priorityInput,
+        ].forEach((el) => {
+          el.classList.remove("is-valid", "is-invalid");
+        });
+
+        selectedTechnicians = [];
+        document.getElementById("selectedTechnicians").innerHTML = "";
+        selectedInventory = [];
+        document.getElementById("selectedInventoryItems").innerHTML = "";
       } catch (error) {
         console.error("Error adding orders request:", error);
+        showErrorMessage(error);
       }
     });
 
@@ -885,200 +970,294 @@ document.addEventListener("DOMContentLoaded", async () => {
       modal.show();
     } catch (error) {
       console.error("Error fetching orders request:", error);
-      alert("حدث خطأ أثناء جلب تفاصيل الطلب: " + error.message);
+      showErrorMessage("حدث خطأ أثناء جلب تفاصيل الطلب: " + error.message);
     }
   };
   window.deleteRequest = async (id) => {
-    if (confirm("هل أنت متأكد من حذف هذا الطلب؟")) {
+    const result = await Swal.fire({
+      title: "تأكيد الحذف",
+      text: "هل أنت متأكد أنك تريد حذف هذا الطلب؟",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "نعم، احذفه",
+      cancelButtonText: "إلغاء",
+    });
+
+    if (result.isConfirmed) {
       try {
         const res = await fetch(API + "/orders/" + id, {
           method: "DELETE",
         });
+
         if (!res.ok) throw new Error("Failed to delete orders request");
+
         await res.json();
         requests = requests.filter((req) => req._id !== id);
         renderTable(requests);
+
+        Swal.fire({
+          title: "تم الحذف",
+          text: "تم حذف الطلب بنجاح.",
+          icon: "success",
+          timer: 1500,
+          showConfirmButton: false,
+        });
+
         console.log(`Maintenance request ${id} deleted successfully`);
       } catch (error) {
         console.error("Error deleting orders request:", error);
+        Swal.fire({
+          title: "خطأ",
+          text: "حدث خطأ أثناء حذف الطلب.",
+          icon: "error",
+        });
       }
     }
   };
-  window.editRequest = async (id) => {
-    console.log(id);
-    try {
-      // First fetch the current order data
-      const res = await fetch(API + "/orders/" + id);
-      if (!res.ok) throw new Error("فشل في جلب بيانات الطلب");
-      const data = await res.json();
 
-      // Create edit modal HTML
+  window.editRequest = async (id) => {
+    try {
+      // Show loading spinner
+      showLoading(true);
+
+      // Fetch inventory items first (only once when modal opens)
+      const inventoryResponse = await fetch(API + "/inventory");
+      if (!inventoryResponse.ok) throw new Error("فشل في جلب بيانات المخزون");
+      const inventoryList = await inventoryResponse.json();
+
+      // Fetch the current order data
+      const orderResponse = await fetch(API + "/orders/" + id);
+      if (!orderResponse.ok) throw new Error("فشل في جلب بيانات الطلب");
+      const data = await orderResponse.json();
+
+      // Hide loading spinner
+      showLoading(false);
+
+      // Create edit modal HTML with improved UI
       const modalHTML = `
         <div class="modal fade" id="editRequestModal" tabindex="-1" aria-labelledby="editRequestModalLabel" aria-hidden="true">
           <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
-              <div class="modal-header">
-                <h5 class="modal-title" id="editRequestModalLabel">تعديل الطلب #${
-                  data.orderId
-                }</h5>
+              <div class="modal-header bg-light">
+                <h5 class="modal-title" id="editRequestModalLabel">
+                  <i class="fas fa-edit me-2"></i>تعديل الطلب #${data.orderId}
+                </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
               </div>
               <div class="modal-body">
                 <form id="editRequestForm">
-                  <div class="row g-3">
-                    <!-- Basic Information -->
-                    <div class="col-md-6">
-                      <label for="editDeviceType" class="form-label">نوع الجهاز</label>
-                      <input type="text" class="form-control" id="editDeviceType" value="${
-                        data.deviceType || ""
-                      }" required>
-                    </div>
-                    <div class="col-md-6">
-                      <label for="editPriority" class="form-label">الأولوية</label>
-                      <select class="form-select" id="editPriority" required>
-                        <option value="عالية" ${
-                          data.priority === "عالية" ? "selected" : ""
-                        }>عالية</option>
-                        <option value="متوسطة" ${
-                          data.priority === "متوسطة" ? "selected" : ""
-                        }>متوسطة</option>
-                        <option value="منخفضة" ${
-                          data.priority === "منخفضة" ? "selected" : ""
-                        }>منخفضة</option>
-                      </select>
-                    </div>
-                    <div class="col-md-6">
-                      <label for="editStatus" class="form-label">الحالة</label>
-                      <select class="form-select" id="editStatus" required>
-                        <option value="جديد" ${
-                          data.status === "جديد" ? "selected" : ""
-                        }>جديد</option>
-                        <option value="قيد المعالجة" ${
-                          data.status === "قيد المعالجة" ? "selected" : ""
-                        }>قيد المعالجة</option>
-                        <option value="مكتمل" ${
-                          data.status === "مكتمل" ? "selected" : ""
-                        }>مكتمل</option>
-                        <option value="ملغي" ${
-                          data.status === "ملغي" ? "selected" : ""
-                        }>ملغي</option>
-                      </select>
-                    </div>
-                    <div class="col-md-6">
-                      <label for="editType" class="form-label">نوع الطلب</label>
-                      <select class="form-select" id="editType" required>
-                        <option value="صيانة" ${
-                          data.type === "صيانة" ? "selected" : ""
-                        }>صيانة</option>
-                        <option value="تركيب" ${
-                          data.type === "تركيب" ? "selected" : ""
-                        }>تركيب</option>
-                      </select>
-                    </div>
-                    <!-- Financial Info -->
-                    <div class="col-md-6">
-                      <label for="editEstimatedCost" class="form-label">التكلفة المقدرة</label>
-                      <div class="input-group">
-                        <input type="number" class="form-control" id="editEstimatedCost" value="${
-                          data.estimatedCost || 0
-                        }" min="0">
-                        <span class="input-group-text">ريال</span>
+                  <!-- Tabs for better organization -->
+                  <ul class="nav nav-tabs mb-3" id="editOrderTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                      <button class="nav-link active" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button" role="tab" aria-controls="details" aria-selected="true">
+                        <i class="fas fa-info-circle me-1"></i>المعلومات الأساسية
+                      </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                      <button class="nav-link" id="financial-tab" data-bs-toggle="tab" data-bs-target="#financial" type="button" role="tab" aria-controls="financial" aria-selected="false">
+                        <i class="fas fa-money-bill me-1"></i>المعلومات المالية
+                      </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                      <button class="nav-link" id="items-tab" data-bs-toggle="tab" data-bs-target="#items" type="button" role="tab" aria-controls="items" aria-selected="false">
+                        <i class="fas fa-list me-1"></i>العناصر والقطع
+                      </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                      <button class="nav-link" id="notes-tab" data-bs-toggle="tab" data-bs-target="#notes" type="button" role="tab" aria-controls="notes" aria-selected="false">
+                        <i class="fas fa-sticky-note me-1"></i>الملاحظات
+                      </button>
+                    </li>
+                  </ul>
+                  
+                  <!-- Tab content -->
+                  <div class="tab-content" id="editOrderTabContent">
+                    <!-- Basic Details Tab -->
+                    <div class="tab-pane fade show active" id="details" role="tabpanel" aria-labelledby="details-tab">
+                      <div class="row g-3">
+                        <div class="col-md-6">
+                          <label for="editDeviceType" class="form-label">نوع الجهاز</label>
+                          <input type="text" class="form-control" id="editDeviceType" value="${
+                            data.deviceType || ""
+                          }" required>
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editType" class="form-label">نوع الطلب</label>
+                          <select class="form-select" id="editType" required>
+                            <option value="صيانة" ${
+                              data.type === "صيانة" ? "selected" : ""
+                            }>صيانة</option>
+                            <option value="تركيب" ${
+                              data.type === "تركيب" ? "selected" : ""
+                            }>تركيب</option>
+                          </select>
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editPriority" class="form-label">الأولوية</label>
+                          <select class="form-select" id="editPriority" required>
+                            <option value="عالية" ${
+                              data.priority === "عالية" ? "selected" : ""
+                            }>عالية</option>
+                            <option value="متوسطة" ${
+                              data.priority === "متوسطة" ? "selected" : ""
+                            }>متوسطة</option>
+                            <option value="منخفضة" ${
+                              data.priority === "منخفضة" ? "selected" : ""
+                            }>منخفضة</option>
+                          </select>
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editStatus" class="form-label">الحالة</label>
+                          <select class="form-select" id="editStatus" required>
+                            <option value="جديد" ${
+                              data.status === "جديد" ? "selected" : ""
+                            }>جديد</option>
+                            <option value="قيد المعالجة" ${
+                              data.status === "قيد المعالجة" ? "selected" : ""
+                            }>قيد المعالجة</option>
+                            <option value="مكتمل" ${
+                              data.status === "مكتمل" ? "selected" : ""
+                            }>مكتمل</option>
+                            <option value="ملغي" ${
+                              data.status === "ملغي" ? "selected" : ""
+                            }>ملغي</option>
+                          </select>
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editScheduledDate" class="form-label">الموعد المجدول</label>
+                          <input type="datetime-local" class="form-control" id="editScheduledDate" 
+                            value="${
+                              data.scheduledDate
+                                ? new Date(data.scheduledDate)
+                                    .toISOString()
+                                    .slice(0, 16)
+                                : ""
+                            }">
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editCompletionDate" class="form-label">تاريخ الإكمال</label>
+                          <input type="datetime-local" class="form-control" id="editCompletionDate" 
+                            value="${
+                              data.completionDate
+                                ? new Date(data.completionDate)
+                                    .toISOString()
+                                    .slice(0, 16)
+                                : ""
+                            }">
+                        </div>
                       </div>
                     </div>
-                    <div class="col-md-6">
-                      <label for="editTotalPrice" class="form-label">السعر الإجمالي</label>
-                      <div class="input-group">
-                        <input type="number" class="form-control" id="editTotalPrice" value="${
-                          data.totalPrice || 0
-                        }" min="0" required>
-                        <span class="input-group-text">ريال</span>
-                      </div>
-                    </div>
-                    <!-- Dates -->
-                    <div class="col-md-6">
-                      <label for="editScheduledDate" class="form-label">الموعد المجدول</label>
-                      <input type="datetime-local" class="form-control" id="editScheduledDate" 
-                        value="${
-                          data.scheduledDate
-                            ? new Date(data.scheduledDate)
-                                .toISOString()
-                                .slice(0, 16)
-                            : ""
-                        }">
-                    </div>
-                    <div class="col-md-6">
-                      <label for="editCompletionDate" class="form-label">تاريخ الإكمال</label>
-                      <input type="datetime-local" class="form-control" id="editCompletionDate" 
-                        value="${
-                          data.completionDate
-                            ? new Date(data.completionDate)
-                                .toISOString()
-                                .slice(0, 16)
-                            : ""
-                        }">
-                    </div>
-                    <!-- Payment Status -->
-                    <div class="col-md-6">
-                      <label for="editPaymentStatus" class="form-label">حالة الدفع</label>
-                      <select class="form-select" id="editPaymentStatus" required>
-                        <option value="معلق" ${
-                          data.paymentStatus === "معلق" ? "selected" : ""
-                        }>معلق</option>
-                        <option value="جزئى" ${
-                          data.paymentStatus === "جزئى" ? "selected" : ""
-                        }>جزئى</option>
-                        <option value="مكتمل" ${
-                          data.paymentStatus === "مكتمل" ? "selected" : ""
-                        }>مكتمل</option>
-                      </select>
-                    </div>
-                    <!-- Description and Notes -->
-                    <div class="col-12">
-                      <label for="editDescription" class="form-label">الوصف</label>
-                      <textarea class="form-control" id="editDescription" rows="3">${
-                        data.description || ""
-                      }</textarea>
-                    </div>
-                    <div class="col-12">
-                      <label for="editNotes" class="form-label">الملاحظات</label>
-                      <textarea class="form-control" id="editNotes" rows="3">${
-                        data.notes || ""
-                      }</textarea>
-                    </div>
-                    <!-- Items Section -->
-                    <div class="col-12">
-                      <h5>العناصر</h5>
-                      <div id="editItemsContainer">
-                        ${data.items
-                          .map(
-                            (item, index) => `
-                          <div class="row align-items-center mb-2">
-                            <div class="col-md-8">
-                              <label class="form-label">${
-                                item.itemId.name || "عنصر غير معروف"
-                              }</label>
-                            </div>
-                            <div class="col-md-4">
-                              <input type="number" class="form-control" id="editItemQuantity-${index}" value="${
-                              item.quantity
-                            }" min="1" required>
-                            </div>
+  
+                    <!-- Financial Tab -->
+                    <div class="tab-pane fade" id="financial" role="tabpanel" aria-labelledby="financial-tab">
+                      <div class="row g-3">
+                        <div class="col-md-6">
+                          <label for="editEstimatedCost" class="form-label">التكلفة المقدرة</label>
+                          <div class="input-group">
+                            <input type="number" class="form-control" id="editEstimatedCost" value="${
+                              data.estimatedCost || 0
+                            }" min="0">
+                            <span class="input-group-text">ريال</span>
                           </div>
-                        `
-                          )
-                          .join("")}
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editTotalPrice" class="form-label">السعر الإجمالي</label>
+                          <div class="input-group">
+                            <input type="number" class="form-control" id="editTotalPrice" value="${
+                              data.totalPrice || 0
+                            }" min="0" required>
+                            <span class="input-group-text">ريال</span>
+                          </div>
+                        </div>
+                        <div class="col-md-6">
+                          <label for="editPaymentStatus" class="form-label">حالة الدفع</label>
+                          <select class="form-select" id="editPaymentStatus" required>
+                            <option value="معلق" ${
+                              data.paymentStatus === "معلق" ? "selected" : ""
+                            }>معلق</option>
+                            <option value="جزئى" ${
+                              data.paymentStatus === "جزئى" ? "selected" : ""
+                            }>جزئى</option>
+                            <option value="مكتمل" ${
+                              data.paymentStatus === "مكتمل" ? "selected" : ""
+                            }>مكتمل</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+  
+                    <!-- Items Tab -->
+                    <div class="tab-pane fade" id="items" role="tabpanel" aria-labelledby="items-tab">
+                      <div class="mb-3">
+                        <label for="editInventorySearch" class="form-label">إضافة عنصر جديد من المخزون</label>
+                        <div class="input-group">
+                          <input
+                            type="text"
+                            class="form-control"
+                            id="editInventorySearch"
+                            placeholder="ابحث عن عنصر..."
+                            autocomplete="off"
+                          />
+                          <button class="btn btn-outline-secondary" type="button" id="refreshInventoryBtn">
+                            <i class="fas fa-sync-alt"></i>
+                          </button>
+                        </div>
+                        <div
+                          id="editInventoryDropdown"
+                          class="dropdown-menu"
+                          style="width: 100%; max-height: 200px; overflow-y: auto; display: none;"
+                        ></div>
+                      </div>
+                      <div class="card">
+                        <div class="card-header bg-light">
+                          <div class="row">
+                            <div class="col-6">اسم العنصر</div>
+                            <div class="col-3">الكمية</div>
+                            <div class="col-3">الإجراءات</div>
+                          </div>
+                        </div>
+                        <div class="card-body p-0">
+                          <div id="editItemsContainer" class="list-group list-group-flush">
+                            <!-- Items will be dynamically inserted here -->
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+  
+                    <!-- Notes Tab -->
+                    <div class="tab-pane fade" id="notes" role="tabpanel" aria-labelledby="notes-tab">
+                      <div class="row g-3">
+                        <div class="col-12">
+                          <label for="editDescription" class="form-label">الوصف</label>
+                          <textarea class="form-control" id="editDescription" rows="3">${
+                            data.description || ""
+                          }</textarea>
+                        </div>
+                        <div class="col-12">
+                          <label for="editNotes" class="form-label">الملاحظات</label>
+                          <textarea class="form-control" id="editNotes" rows="3">${
+                            data.notes || ""
+                          }</textarea>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </form>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
-                <button type="button" class="btn btn-primary" id="saveEditRequest">حفظ التغييرات</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                  <i class="fas fa-times me-1"></i>إلغاء
+                </button>
+                <button type="button" class="btn btn-primary" id="saveEditRequest">
+                  <i class="fas fa-save me-1"></i>حفظ التغييرات
+                </button>
               </div>
             </div>
           </div>
         </div>`;
+
       // Add modal to document if it doesn't exist
       let modalElement = document.getElementById("editRequestModal");
       if (modalElement) {
@@ -1092,11 +1271,189 @@ document.addEventListener("DOMContentLoaded", async () => {
       );
       modal.show();
 
+      // Keep track of current items
+      let currentItems = [...data.items]; // clone for editing
+
+      // Function to render items in the container
+      function renderEditItems() {
+        const editItemsContainer =
+          document.getElementById("editItemsContainer");
+        editItemsContainer.innerHTML = "";
+
+        if (currentItems.length === 0) {
+          editItemsContainer.innerHTML = `
+            <div class="list-group-item text-center text-muted py-3">
+              لا توجد عناصر مضافة. استخدم خانة البحث أعلاه لإضافة عناصر.
+            </div>
+          `;
+          return;
+        }
+
+        currentItems.forEach((item, index) => {
+          const itemName = item.itemId.name || "عنصر غير معروف";
+          const itemPrice = item.price || 0;
+
+          const itemElement = document.createElement("div");
+          itemElement.className = "list-group-item";
+          itemElement.innerHTML = `
+            <div class="row align-items-center">
+              <div class="col-6">${itemName}</div>
+              <div class="col-3">
+                <input type="number" class="form-control form-control-sm" 
+                  id="editItemQuantity-${index}" 
+                  value="${item.quantity}" 
+                  min="1" required>
+              </div>
+              <div class="col-3">
+                <button type="button" class="btn btn-sm btn-outline-danger remove-item" data-index="${index}">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </div>
+          `;
+
+          editItemsContainer.appendChild(itemElement);
+        });
+
+        // Add event listeners to remove buttons
+        document.querySelectorAll(".remove-item").forEach((button) => {
+          button.addEventListener("click", (e) => {
+            const index = parseInt(e.currentTarget.getAttribute("data-index"));
+            currentItems.splice(index, 1);
+            renderEditItems();
+          });
+        });
+      }
+
+      // Initialize items list
+      renderEditItems();
+
+      // Setup search functionality with proper API data
+      const editSearchInput = document.getElementById("editInventorySearch");
+      const editDropdown = document.getElementById("editInventoryDropdown");
+
+      // Refresh inventory button
+      document
+        .getElementById("refreshInventoryBtn")
+        .addEventListener("click", async () => {
+          try {
+            showLoading(true);
+            const refreshResponse = await fetch(API + "/inventory");
+            if (!refreshResponse.ok)
+              throw new Error("فشل في تحديث بيانات المخزون");
+            const refreshedInventory = await refreshResponse.json();
+            inventoryList.length = 0; // Clear existing inventory
+            inventoryList.push(...refreshedInventory); // Add refreshed data
+            showLoading(false);
+            showErrorMessage("تم تحديث بيانات المخزون بنجاح", true);
+          } catch (error) {
+            showLoading(false);
+            showErrorMessage(
+              `حدث خطأ أثناء تحديث بيانات المخزون: ${error.message}`
+            );
+          }
+        });
+
+      // Filter and show results
+      editSearchInput.addEventListener("input", () => {
+        const query = editSearchInput.value.toLowerCase().trim();
+
+        if (!query) {
+          editDropdown.style.display = "none";
+          return;
+        }
+
+        const matches = inventoryList.filter(
+          (item) =>
+            item.name.toLowerCase().includes(query) &&
+            !currentItems.some(
+              (i) => i.itemId._id === item._id || i.itemId === item._id
+            )
+        );
+
+        editDropdown.innerHTML = "";
+
+        if (matches.length === 0) {
+          const noResults = document.createElement("div");
+          noResults.className = "dropdown-item text-muted";
+          noResults.textContent = "لا توجد نتائج";
+          editDropdown.appendChild(noResults);
+        } else {
+          matches.forEach((item) => {
+            const option = document.createElement("div");
+            option.className = "dropdown-item";
+            option.innerHTML = `
+              <div class="d-flex justify-content-between">
+                <span>${item.name}</span>
+                <small class="text-muted">${item.price} ريال</small>
+              </div>
+            `;
+            option.addEventListener("click", () => {
+              currentItems.push({
+                itemId: item,
+                quantity: 1,
+                price: item.price,
+              });
+              editSearchInput.value = "";
+              editDropdown.style.display = "none";
+              renderEditItems();
+
+              // Auto-calculate total price
+              updateTotalPrice();
+            });
+            editDropdown.appendChild(option);
+          });
+        }
+
+        editDropdown.style.display = "block";
+      });
+
+      // Close dropdown when clicking outside
+      document.addEventListener("click", (e) => {
+        if (e.target !== editSearchInput && !editDropdown.contains(e.target)) {
+          editDropdown.style.display = "none";
+        }
+      });
+
+      // Auto-calculate total price when item quantities change
+      function updateTotalPrice() {
+        const total = currentItems.reduce((sum, item) => {
+          const quantity =
+            parseInt(
+              document.getElementById(
+                `editItemQuantity-${currentItems.indexOf(item)}`
+              ).value
+            ) || 0;
+          return sum + item.price * quantity;
+        }, 0);
+
+        document.getElementById("editTotalPrice").value = total;
+      }
+
+      // Add event listener to calculate price when quantities change
+      document
+        .getElementById("editItemsContainer")
+        .addEventListener("change", (e) => {
+          if (e.target.id.startsWith("editItemQuantity-")) {
+            updateTotalPrice();
+          }
+        });
+
       // Handle form submission
       document
         .getElementById("saveEditRequest")
         .addEventListener("click", async () => {
           try {
+            showLoading(true);
+
+            // Validate form
+            const form = document.getElementById("editRequestForm");
+            if (!validateForm(form)) {
+              showLoading(false);
+              showErrorMessage("يرجى ملء جميع الحقول المطلوبة");
+              return;
+            }
+
             // Gather form data
             const updatedOrder = {
               deviceType: document.getElementById("editDeviceType").value,
@@ -1113,7 +1470,7 @@ document.addEventListener("DOMContentLoaded", async () => {
               paymentStatus: document.getElementById("editPaymentStatus").value,
               description: document.getElementById("editDescription").value,
               notes: document.getElementById("editNotes").value,
-              items: data.items.map((item, index) => ({
+              items: currentItems.map((item, index) => ({
                 itemId: item.itemId._id || item.itemId,
                 quantity: parseInt(
                   document.getElementById(`editItemQuantity-${index}`).value,
@@ -1164,21 +1521,77 @@ document.addEventListener("DOMContentLoaded", async () => {
 
             // Hide modal and show success message
             modal.hide();
+            showLoading(false);
             showErrorMessage("تم تحديث الطلب بنجاح", true);
 
             // Refresh the orders table or view if needed
             if (typeof loadOrders === "function") {
               loadOrders();
             }
+            if (updatedOrder.type != "صيانة") {
+              requests = requests.filter(
+                (req) => req.orderId != updatedOrder.orderId
+              );
+            } else {
+              for (let i = 0; i < requests.length; i++) {
+                if (requests[i].orderId == updatedOrder.orderId) {
+                  await fetch(API + "/orders/" + data._id)
+                    .then((res) => res.json())
+                    .then((data) => {
+                      console.log(data);
+                      requests[i] = data;
+                    })
+                    .catch((error) => {
+                      console.error("Error fetching updated order:", error);
+                    });
+                  break;
+                }
+              }
+            }
             renderTable(requests);
           } catch (error) {
+            showLoading(false);
             console.error("Error updating order:", error);
             showErrorMessage(`حدث خطأ أثناء تحديث الطلب: ${error.message}`);
           }
         });
     } catch (error) {
+      showLoading(false);
       console.error("Error initiating edit:", error);
       showErrorMessage(`حدث خطأ أثناء تحضير نموذج التعديل: ${error.message}`);
     }
   };
+
+  // Helper function to show/hide loading spinner
+  function showLoading(show) {
+    let loadingElement = document.getElementById("loadingSpinner");
+
+    if (!loadingElement && show) {
+      loadingElement = document.createElement("div");
+      loadingElement.id = "loadingSpinner";
+      loadingElement.className =
+        "position-fixed top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center bg-dark bg-opacity-50";
+      loadingElement.style.zIndex = "9999";
+      loadingElement.innerHTML = `
+        <div class="spinner-border text-light" role="status">
+          <span class="visually-hidden">جاري التحميل...</span>
+        </div>
+      `;
+      document.body.appendChild(loadingElement);
+    } else if (loadingElement && !show) {
+      loadingElement.remove();
+    }
+  }
+
+  // Helper function to validate the form
+  function validateForm(form) {
+    const requiredFields = form.querySelectorAll("[required]");
+    for (const field of requiredFields) {
+      if (!field.value.trim()) {
+        field.focus();
+        return false;
+      }
+    }
+    return true;
+  }
 });

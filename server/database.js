@@ -640,39 +640,54 @@ class Database {
             });
           }
         } else if (order.status !== "ملغي") {
-          // Update inventory based on quantity differences
-          const inventoryPromises = order.items.map(async (newItem) => {
-            // Find matching item in the original order
-            const oldItem = originalOrder.items.find(
-              (i) => i.itemId.toString() === newItem.itemId.toString()
-            );
+          const inventoryAdjustments = [];
 
-            // Calculate quantity difference
+          const originalItemsMap = new Map();
+          for (const item of originalOrder.items) {
+            originalItemsMap.set(item.itemId.toString(), item);
+          }
+
+          const updatedItemIds = order.items.map((i) => i.itemId.toString());
+
+          // 1. Handle removed items (present in original but not in updated)
+          for (const oldItem of originalOrder.items) {
+            if (!updatedItemIds.includes(oldItem.itemId.toString())) {
+              inventoryAdjustments.push(
+                Inventory.findByIdAndUpdate(oldItem.itemId, {
+                  $inc: { quantity: oldItem.quantity },
+                })
+              );
+            }
+          }
+
+          // 2. Handle quantity differences in existing items
+          for (const newItem of order.items) {
+            const oldItem = originalItemsMap.get(newItem.itemId.toString());
             const quantityDiff = oldItem
               ? newItem.quantity - oldItem.quantity
               : newItem.quantity;
+
             if (quantityDiff !== 0) {
               const inventory = await Inventory.findById(newItem.itemId);
               if (!inventory) {
                 throw new Error(`Inventory item ${newItem.itemId} not found`);
               }
 
-              // Check if there is enough quantity in inventory
-              if (inventory.quantity < Math.abs(quantityDiff)) {
+              if (inventory.quantity < -quantityDiff) {
                 throw new Error(
                   `Insufficient quantity for item ${newItem.itemId}`
                 );
               }
 
-              // Update inventory
-              await Inventory.findByIdAndUpdate(newItem.itemId, {
-                $inc: { quantity: -quantityDiff },
-              });
+              inventoryAdjustments.push(
+                Inventory.findByIdAndUpdate(newItem.itemId, {
+                  $inc: { quantity: -quantityDiff },
+                })
+              );
             }
-          });
+          }
 
-          // Wait for all inventory updates to complete
-          await Promise.all(inventoryPromises);
+          await Promise.all(inventoryAdjustments);
         }
 
         // Handle technician assignments
