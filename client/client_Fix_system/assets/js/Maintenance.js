@@ -639,8 +639,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!isValid) return;
 
       try {
-        console.log(selectedTechnicians);
-        console.log(selectedInventory);
         // and we include selected inventory items as "items" (each with itemId, quantity, price).
         const newRequest = {
           orderId: `#MR${String(
@@ -1538,7 +1536,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                   await fetch(API + "/orders/" + data._id)
                     .then((res) => res.json())
                     .then((data) => {
-                      console.log(data);
                       requests[i] = data;
                     })
                     .catch((error) => {

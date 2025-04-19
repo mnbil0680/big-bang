@@ -226,19 +226,25 @@ function loadPartnerLogo(event, partnerNumber) {
     reader.readAsDataURL(file);
   }
 }
+function convertArabicToEnglishNumbers(str) {
+  return str.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+}
 
 // Update row total
 function updateRowTotal(input) {
   const row = input.closest("tr");
   const qty = parseFloat(row.querySelector(".qty-input").value) || 0;
-  const price =
-    parseFloat(row.querySelector(".price-input").value.replace(/,/g, "")) || 0;
+  const rawPrice = row.querySelector(".price-input").value.replace(/٬/g, "");
+  const price = parseFloat(convertArabicToEnglishNumbers(rawPrice)) || 0;
+
   const tax = parseFloat(row.querySelector(".tax-input").value) || 0;
+  console.log(price);
+  console.log(qty);
 
   const baseTotal = qty * price;
   const taxAmount = baseTotal * (tax / 100);
   const total = baseTotal + taxAmount;
-
+  console.log(total);
   row.querySelector(".row-total").textContent = total.toLocaleString("ar-SA");
   updateTotals();
 }
@@ -251,12 +257,18 @@ function updateTotals() {
   const rows = document.querySelectorAll(
     "#products-table-body tr:not([style*='display: none'])"
   );
+
   rows.forEach((row) => {
-    const qty = parseFloat(row.querySelector(".qty-input").value) || 0;
-    const price =
-      parseFloat(row.querySelector(".price-input").value.replace(/,/g, "")) ||
-      0;
-    const tax = parseFloat(row.querySelector(".tax-input").value) || 0;
+    const qty =
+      parseFloat(
+        convertArabicToEnglishNumbers(row.querySelector(".qty-input").value)
+      ) || 0;
+
+    const rawPrice = row.querySelector(".price-input").value.replace(/٬/g, "");
+    const price = parseFloat(convertArabicToEnglishNumbers(rawPrice)) || 0;
+
+    const rawTax = row.querySelector(".tax-input").value.replace(/٬/g, "");
+    const tax = parseFloat(convertArabicToEnglishNumbers(rawTax)) || 0;
 
     const rowBaseTotal = qty * price;
     const rowTaxAmount = rowBaseTotal * (tax / 100);
@@ -265,10 +277,12 @@ function updateTotals() {
     taxTotal += rowTaxAmount;
   });
 
+  const rawDiscount = document
+    .getElementById("special-discount")
+    .value.replace(/,/g, "");
   const specialDiscount =
-    parseFloat(
-      document.getElementById("special-discount").value.replace(/,/g, "")
-    ) || 0;
+    parseFloat(convertArabicToEnglishNumbers(rawDiscount)) || 0;
+
   const afterDiscount = baseTotal - specialDiscount;
   const finalTotal = afterDiscount + taxTotal;
 
@@ -280,13 +294,25 @@ function updateTotals() {
   document.getElementById("final-total").textContent =
     finalTotal.toLocaleString("ar-SA");
 }
+
 function formatPrice(input) {
   let value = input.value.replace(/[^\d.]/g, "");
-  if (value) {
-    value = parseFloat(value).toLocaleString("ar-SA");
-    input.value = value;
+
+  // Allow only the first dot
+  const parts = value.split(".");
+  if (parts.length > 2) {
+    parts.splice(2); // Remove any extra dots
   }
+
+  let integerPart = parts[0];
+  let decimalPart = parts[1] ? parts[1].slice(0, 2) : "";
+
+  // Format the integer part with Arabic thousands separators
+  let formattedInt = parseInt(integerPart || "0", 10).toLocaleString("ar-SA");
+
+  input.value = decimalPart ? `${formattedInt}.${decimalPart}` : formattedInt;
 }
+
 function addNewRow() {
   const tableBody = document.getElementById("products-table-body");
   const templateRow = document.getElementById("new-row-template");
@@ -301,37 +327,51 @@ function addNewRow() {
   newRow.id = "";
   newRow.style.display = "";
 
-  // Get the number of existing rows to update the row number
+  // Count visible rows (excluding template)
   const rowCount =
     tableBody.querySelectorAll("tr:not([style*='display: none'])").length + 1;
-  newRow.querySelector(".row-number").innerHTML = `
-    ${rowCount} <button class="delete-row-btn no-print" onclick="deleteRow(this)">حذف</button>
-  `;
 
-  // Attach event listeners for input changes
-  newRow
-    .querySelector(".qty-input")
-    .addEventListener("input", () => updateRowTotal(newRow));
-  newRow
-    .querySelector(".price-input")
-    .addEventListener("input", () => updateRowTotal(newRow));
-  newRow
-    .querySelector(".tax-input")
-    .addEventListener("input", () => updateRowTotal(newRow));
+  const rowNumberCell = newRow.querySelector(".row-number");
+  if (rowNumberCell) {
+    rowNumberCell.innerHTML = `
+      ${rowCount} <button class="delete-row-btn no-print" onclick="deleteRow(this)">حذف</button>
+    `;
+  }
 
-  newRow.querySelector(".price-input").addEventListener("blur", function () {
-    formatPrice(this);
-    updateRowTotal(this);
-  });
-  newRow.querySelector(".qty-input").value = "1";
-  newRow.querySelector(".price-input").value = "0";
-  newRow.querySelector(".tax-input").value =
-    document.getElementById("vat-percentage").textContent;
+  // Set initial input values
+  const qtyInput = newRow.querySelector(".qty-input");
+  const priceInput = newRow.querySelector(".price-input");
+  const taxInput = newRow.querySelector(".tax-input");
 
-  // Append the new row to the table body
+  if (qtyInput) qtyInput.value = "1";
+  if (priceInput) priceInput.value = "0";
+
+  // Add event listeners
+  if (qtyInput) {
+    qtyInput.addEventListener("input", () => updateRowTotal(newRow));
+  }
+
+  if (priceInput) {
+    priceInput.addEventListener("input", () => {
+      priceInput.value = priceInput.value.replace(/,/g, ""); // Remove formatting
+      updateRowTotal(newRow);
+    });
+
+    priceInput.addEventListener("blur", function () {
+      formatPrice(this); // Re-apply formatting
+    });
+  }
+
+  if (taxInput) {
+    taxInput.addEventListener("input", () => {
+      updateRowTotal(newRow);
+    });
+  }
+
+  // Append the new row
   tableBody.appendChild(newRow);
 
-  // Update totals after adding the row
+  // Update totals
   updateTotals();
 }
 

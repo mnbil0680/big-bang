@@ -212,7 +212,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Attach export button events
   const setupExportButtons = () => {
     const exportButtons = document.querySelectorAll("[data-export]");
-    console.log("Export buttons found:", exportButtons.length);
     exportButtons.forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -660,9 +659,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!isValid) return;
 
       try {
-        console.log(installationSelectedTechnicians);
-        console.log(installationCustomerIdInput.value);
-        console.log(selectedInventory);
         // and we include selected inventory items as "items" (each with itemId, quantity, price).
         const newRequest = {
           orderId: `#IR${String(
@@ -1627,7 +1623,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                   await fetch(API + "/orders/" + data._id)
                     .then((res) => res.json())
                     .then((data) => {
-                      console.log(data);
                       requests[i] = data;
                     })
                     .catch((error) => {
