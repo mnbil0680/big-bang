@@ -104,9 +104,28 @@ async function initializeCustomersTable(forceRefresh = false) {
 }
 
 function initializeTable(customers) {
+  // Ensure the table is destroyed if it already exists to prevent duplication
   if (customersTable) {
     customersTable.destroy();
+    customersTable = null; // Clear the reference
   }
+
+  // Clear the table's thead to avoid duplicate headers
+  const table = document.getElementById("customersTable");
+  const thead = table.querySelector("thead");
+  if (thead) {
+    thead.innerHTML = `
+      <tr>
+        <th>اسم العميل</th>
+        <th>رقم الجوال</th>
+        <th>العنوان</th>
+        <th>نوع العميل</th>
+        <th>الإجراءات</th>
+      </tr>
+    `;
+  }
+
+  // Initialize DataTable
   customersTable = new DataTable("#customersTable", {
     data: customers,
     searching: true,
@@ -140,7 +159,6 @@ function initializeTable(customers) {
         title: "رقم الجوال",
         className: "align-middle text-center",
         render: function (data) {
-          // Schema expects phone in format "966XXXXXXXXX" (12 digits)
           return `<span class="phone-number" dir="ltr">+${data}</span>`;
         },
       },
